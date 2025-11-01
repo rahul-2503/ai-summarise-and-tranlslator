@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "AI Multi-Language Translator",
+  "version": "1.0",
+  "description": "Translate text into multiple languages at once using the Gemini API.",
+  "permissions": [
+    "clipboardRead",
+    "clipboardWrite"
+  ],
+  "action": {
+    "default_popup": "index.html",
+    "default_title": "AI Multi-Language Translator"
+  },
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  }
+}

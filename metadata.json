@@ -1,0 +1,7 @@
+{
+  "name": "AI Multi-Language Translator",
+  "description": "A Chrome Extension to translate text into multiple languages simultaneously using the Gemini API.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
