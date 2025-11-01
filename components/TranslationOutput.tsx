@@ -74,6 +74,7 @@ const TranslationOutput: React.FC<TranslationOutputProps> = ({ translations }) =
     
     // A small delay after cancelling can prevent issues on some browsers.
     setTimeout(() => {
+      try {
         const utterance = new SpeechSynthesisUtterance(text);
         const langCode = getLangCode(language);
         
@@ -94,6 +95,10 @@ const TranslationOutput: React.FC<TranslationOutputProps> = ({ translations }) =
         }
         
         speechSynthesis.speak(utterance);
+      } catch (error) {
+        console.error("Failed to initiate speech synthesis:", error);
+        setSpeakingLanguage(null);
+      }
     }, 100);
   };
 

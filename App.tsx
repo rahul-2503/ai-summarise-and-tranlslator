@@ -1,5 +1,6 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import ReactDOM from 'react-dom';
 import { Translation, TranslationHistoryItem } from './types';
 import { translateText, summarizeText, proofreadText, extractTextFromImage } from './services/geminiService';
 import { ApiKeyError, TranslationError } from './lib/errors';
@@ -16,6 +17,7 @@ import DocumentTextIcon from './components/DocumentTextIcon';
 import DownloadTranslations from './components/DownloadTranslations';
 import PencilIcon from './components/PencilIcon';
 import FileUpload from './components/FileUpload';
+import InteractiveBackground from './components/InteractiveBackground';
 
 // Fix: Define interfaces for Web Speech API to resolve TypeScript errors. These types are not always available in default TypeScript configurations.
 interface SpeechRecognition extends EventTarget {
@@ -76,6 +78,7 @@ const App: React.FC = () => {
     const speechRecognitionRef = useRef<SpeechRecognition | null>(null);
     const textBeforeListening = useRef('');
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const backgroundRoot = document.getElementById('background-root');
 
     const isLoading = activeAction !== null;
     const isBusy = isLoading || isFileProcessing;
@@ -153,7 +156,7 @@ const App: React.FC = () => {
             setInputText(newText.trim());
 
             const lastResult = event.results[event.results.length - 1];
-            if (lastResult) {
+            if (lastResult && lastResult.length > 0) {
                 setTranscriptConfidence(lastResult[0].confidence);
             }
         };
@@ -163,8 +166,18 @@ const App: React.FC = () => {
         };
 
         recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-            console.error("Speech recognition error", event.error);
-            setError(`Speech recognition error: ${event.error}`);
+            console.error("Speech recognition error", event.error, event.message);
+            let errorMessage = `Speech recognition error: ${event.error}. Please try again.`;
+            if (event.error === 'network') {
+                errorMessage = "Speech recognition failed due to a network issue. Please check your internet connection and try again.";
+            } else if (event.error === 'no-speech') {
+                errorMessage = "No speech was detected. Please make sure your microphone is working and try speaking again.";
+            } else if (event.error === 'audio-capture') {
+                errorMessage = "Could not capture audio. Please ensure your microphone is enabled and has the correct permissions.";
+            } else if (event.error === 'not-allowed') {
+                errorMessage = "Microphone access was denied. Please allow microphone access in your browser settings to use this feature.";
+            }
+            setError(errorMessage);
             setIsListening(false);
         };
 
@@ -408,96 +421,102 @@ const App: React.FC = () => {
 
 
     return (
-        <div className="min-h-screen font-sans antialiased text-slate-800 dark:text-slate-200">
-            <div className="container mx-auto px-4 py-2">
-                <Header theme={theme} onToggleTheme={handleToggleTheme} />
+        <>
+            {backgroundRoot && ReactDOM.createPortal(
+                <InteractiveBackground theme={theme} />,
+                backgroundRoot
+            )}
+            <div className="h-full overflow-y-auto font-sans antialiased text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-900">
+                <div className="container mx-auto px-4 py-2">
+                    <Header theme={theme} onToggleTheme={handleToggleTheme} />
 
-                <main className="max-w-3xl mx-auto">
-                    <div className="bg-slate-100/50 dark:bg-slate-800/20 p-4 rounded-xl shadow-md border border-slate-200 dark:border-slate-700/50">
-                        <TextAreaInput
-                            value={inputText}
-                            onChange={handleTextInputChange}
-                            placeholder="Enter text, dictate, or upload a file..."
-                            disabled={isBusy}
-                            onCopy={handleCopyInputText}
-                            isListening={isListening}
-                            onToggleListening={handleToggleListening}
-                            speechSupported={speechSupported}
-                            speechLang={speechLang}
-                            onSpeechLangChange={setSpeechLang}
-                            confidence={transcriptConfidence}
-                        />
+                    <main className="max-w-3xl mx-auto">
+                        <div className="bg-slate-100/50 dark:bg-slate-800/20 p-4 rounded-xl shadow-md border border-slate-200 dark:border-slate-700/50">
+                            <TextAreaInput
+                                value={inputText}
+                                onChange={handleTextInputChange}
+                                placeholder="Enter text, dictate, or upload a file..."
+                                disabled={isBusy}
+                                onCopy={handleCopyInputText}
+                                isListening={isListening}
+                                onToggleListening={handleToggleListening}
+                                speechSupported={speechSupported}
+                                speechLang={speechLang}
+                                onSpeechLangChange={setSpeechLang}
+                                confidence={transcriptConfidence}
+                            />
 
-                        <FileUpload
-                            selectedFile={selectedFile}
-                            isProcessing={isFileProcessing}
-                            onFileChange={handleFileChange}
-                            onClear={handleClearFile}
-                            onProcess={handleProcessFile}
-                            fileInputRef={fileInputRef}
-                        />
+                            <FileUpload
+                                selectedFile={selectedFile}
+                                isProcessing={isFileProcessing}
+                                onFileChange={handleFileChange}
+                                onClear={handleClearFile}
+                                onProcess={handleProcessFile}
+                                fileInputRef={fileInputRef}
+                            />
 
-                        <LanguageSelector
-                            selectedLanguages={selectedLanguages}
-                            onChange={setSelectedLanguages}
-                            disabled={isBusy}
-                        />
+                            <LanguageSelector
+                                selectedLanguages={selectedLanguages}
+                                onChange={setSelectedLanguages}
+                                disabled={isBusy}
+                            />
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-4">
-                            <button
-                                onClick={handleProofread}
-                                disabled={isBusy || !inputText.trim()}
-                                className="w-full flex items-center justify-center gap-2 px-6 py-3 border border-transparent text-base font-medium rounded-md shadow-sm text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 disabled:bg-slate-400 dark:disabled:bg-slate-600 disabled:cursor-not-allowed dark:focus:ring-offset-slate-900 transition-all duration-200 ease-in-out transform-gpu hover:scale-[1.02] active:scale-[0.98] disabled:scale-100"
-                            >
-                                <PencilIcon className={`w-5 h-5 ${activeAction === 'proofread' ? 'animate-spin' : ''}`} />
-                                {activeAction === 'proofread' ? 'Correcting...' : 'Proofread'}
-                            </button>
-                            <button
-                                onClick={handleTranslate}
-                                disabled={isBusy || !inputText.trim() || selectedLanguages.length === 0}
-                                className="w-full flex items-center justify-center gap-2 px-6 py-3 border border-transparent text-base font-medium rounded-md shadow-sm text-white bg-sky-600 hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-sky-500 disabled:bg-slate-400 dark:disabled:bg-slate-600 disabled:cursor-not-allowed dark:focus:ring-offset-slate-900 transition-all duration-200 ease-in-out transform-gpu hover:scale-[1.02] active:scale-[0.98] disabled:scale-100"
-                            >
-                                <SparklesIcon className={`w-5 h-5 ${activeAction === 'translate' ? 'animate-spin' : ''}`} />
-                                {activeAction === 'translate' ? 'Translating...' : 'Translate'}
-                            </button>
-                             <button
-                                onClick={handleSummarize}
-                                disabled={isBusy || !inputText.trim()}
-                                className="w-full flex items-center justify-center gap-2 px-6 py-3 border border-transparent text-base font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:bg-slate-400 dark:disabled:bg-slate-600 disabled:cursor-not-allowed dark:focus:ring-offset-slate-900 transition-all duration-200 ease-in-out transform-gpu hover:scale-[1.02] active:scale-[0.98] disabled:scale-100"
-                            >
-                                <DocumentTextIcon className={`w-5 h-5 ${activeAction === 'summarize' ? 'animate-spin' : ''}`} />
-                                {activeAction === 'summarize' ? 'Summarizing...' : 'Summarize'}
-                            </button>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-4">
+                                <button
+                                    onClick={handleProofread}
+                                    disabled={isBusy || !inputText.trim()}
+                                    className="w-full flex items-center justify-center gap-2 px-6 py-3 border border-transparent text-base font-medium rounded-md shadow-sm text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 disabled:bg-slate-400 dark:disabled:bg-slate-600 disabled:cursor-not-allowed dark:focus:ring-offset-slate-900 transition-all duration-200 ease-in-out transform-gpu hover:scale-[1.02] active:scale-[0.98] disabled:scale-100"
+                                >
+                                    <PencilIcon className={`w-5 h-5 ${activeAction === 'proofread' ? 'animate-spin' : ''}`} />
+                                    {activeAction === 'proofread' ? 'Correcting...' : 'Proofread'}
+                                </button>
+                                <button
+                                    onClick={handleTranslate}
+                                    disabled={isBusy || !inputText.trim() || selectedLanguages.length === 0}
+                                    className="w-full flex items-center justify-center gap-2 px-6 py-3 border border-transparent text-base font-medium rounded-md shadow-sm text-white bg-sky-600 hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-sky-500 disabled:bg-slate-400 dark:disabled:bg-slate-600 disabled:cursor-not-allowed dark:focus:ring-offset-slate-900 transition-all duration-200 ease-in-out transform-gpu hover:scale-[1.02] active:scale-[0.98] disabled:scale-100"
+                                >
+                                    <SparklesIcon className={`w-5 h-5 ${activeAction === 'translate' ? 'animate-spin' : ''}`} />
+                                    {activeAction === 'translate' ? 'Translating...' : 'Translate'}
+                                </button>
+                                <button
+                                    onClick={handleSummarize}
+                                    disabled={isBusy || !inputText.trim()}
+                                    className="w-full flex items-center justify-center gap-2 px-6 py-3 border border-transparent text-base font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:bg-slate-400 dark:disabled:bg-slate-600 disabled:cursor-not-allowed dark:focus:ring-offset-slate-900 transition-all duration-200 ease-in-out transform-gpu hover:scale-[1.02] active:scale-[0.98] disabled:scale-100"
+                                >
+                                    <DocumentTextIcon className={`w-5 h-5 ${activeAction === 'summarize' ? 'animate-spin' : ''}`} />
+                                    {activeAction === 'summarize' ? 'Summarizing...' : 'Summarize'}
+                                </button>
+                            </div>
                         </div>
-                    </div>
 
-                    <div className="mt-4">
-                        <ErrorDisplay
-                            message={error}
-                            isRetriable={isRetriableError}
-                            onRetry={currentRetryAction}
-                        />
-                        {(isLoading || isFileProcessing) && <LoadingSpinner />}
-                        {!isBusy && summary && <SummaryOutput summary={summary} />}
-                        {!isBusy && translations.length > 0 && (
-                            <>
-                                <TranslationOutput translations={translations} />
-                                <DownloadTranslations translations={translations} />
-                            </>
-                        )}
-                    </div>
+                        <div className="mt-4">
+                            <ErrorDisplay
+                                message={error}
+                                isRetriable={isRetriableError}
+                                onRetry={currentRetryAction}
+                            />
+                            {(isLoading || isFileProcessing) && <LoadingSpinner />}
+                            {!isBusy && summary && <SummaryOutput summary={summary} />}
+                            {!isBusy && translations.length > 0 && (
+                                <>
+                                    <TranslationOutput translations={translations} />
+                                    <DownloadTranslations translations={translations} />
+                                </>
+                            )}
+                        </div>
 
-                    <div className="mt-6 pb-4">
-                        <TranslationHistory
-                            history={history}
-                            onItemClick={handleHistoryItemClick}
-                            onClear={handleClearHistory}
-                            disabled={isBusy}
-                        />
-                    </div>
-                </main>
+                        <div className="mt-6 pb-4">
+                            <TranslationHistory
+                                history={history}
+                                onItemClick={handleHistoryItemClick}
+                                onClear={handleClearHistory}
+                                disabled={isBusy}
+                            />
+                        </div>
+                    </main>
+                </div>
             </div>
-        </div>
+        </>
     );
 };
 
